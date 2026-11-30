@@ -2443,6 +2443,39 @@
 (test-numeric-syntax "#x#i10" 16.0 "16.0" "16.")
 (test-numeric-syntax "#i#x1/10" 0.0625 "0.0625")
 (test-numeric-syntax "#x#i1/10" 0.0625 "0.0625")
+
+;; The inexact prefix on an integer beyond the fixnums
+;; gives the nearest flonum
+
+(define-syntax test-inexact-prefix
+  (syntax-rules ()
+    ((test-inexact-prefix str n)
+     (let ((z1 (read (open-input-string str)))
+           (z2 (string->number str)))
+       (test #t (and (number? z1) (inexact? z1)))
+       (test n (and (number? z1) (exact z1)))
+       (test #t (and (number? z2) (inexact? z2)))
+       (test n (and (number? z2) (exact z2)))))))
+
+(test-inexact-prefix "#i123" 123)
+(test-inexact-prefix "#i#d123" 123)
+(test-inexact-prefix "#d#i123" 123)
+(test-inexact-prefix "#i1180591620717411303424" 1180591620717411303424)
+(test-inexact-prefix "#i12345678901234567890" 12345678901234567168)
+(test-inexact-prefix "#I12345678901234567890" 12345678901234567168)
+(test-inexact-prefix "#i-12345678901234567890" -12345678901234567168)
+(test-inexact-prefix "#i#d12345678901234567890" 12345678901234567168)
+(test-inexact-prefix "#d#i12345678901234567890" 12345678901234567168)
+(test-inexact-prefix "#d#i-12345678901234567890" -12345678901234567168)
+(test-inexact-prefix "#i#x123456789abcdef0123" 5373003642731685216256)
+(test-inexact-prefix "#x#i123456789abcdef0123" 5373003642731685216256)
+(test 12345678901234567168 (exact #i12345678901234567890))
+(test -12345678901234567168 (exact #i-12345678901234567890))
+(test 12345678901234567168 (exact #d#i12345678901234567890))
+(test #t (inexact? #d#i12345678901234567890))
+(test #t (exact? (read (open-input-string "12345678901234567890"))))
+(test #t (exact? (read (open-input-string "#e12345678901234567890"))))
+
 ;; (Attempted) decimal notation with base prefixes
 (test-numeric-syntax "#d1." 1.0 "1.0" "1.")
 (test-numeric-syntax "#d.1" 0.1 "0.1" ".1" "100.0e-3")
