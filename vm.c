@@ -1,8 +1,49 @@
 /*  vm.c -- stack-based virtual machine backend               */
-/*  Copyright (c) 2009-2015 Alex Shinn.  All rights reserved. */
+/*  Copyright (c) 2009-2026 Alex Shinn.  All rights reserved. */
 /*  BSD-style license: http://synthcode.com/license.txt       */
 
 #include "chibi/eval.h"
+
+/* The procedures wrapping an opcode applied to j arguments are cached */
+/* in sexp_opcode_proc: the procedure itself for the opcode's num_args, */
+/* upgraded to a vector indexed by j - num_args for up to 4 arities. */
+#define SEXP_OPCODE_PROC_CACHE_SIZE 4
+
+static sexp opcode_proc_cache_ref (sexp op, int j) {
+  sexp cache = sexp_opcode_proc(op);
+  int k = j - sexp_opcode_num_args(op);
+  if (cache && sexp_vectorp(cache)) {
+    if (k < 0 || k >= (int)sexp_vector_length(cache)) return NULL;
+    cache = sexp_vector_data(cache)[k];
+    return sexp_procedurep(cache) ? cache : NULL;
+  }
+  return k == 0 ? cache : NULL;
+}
+
+static void opcode_proc_cache_set (sexp ctx, sexp op, int j, sexp proc) {
+  int k = j - sexp_opcode_num_args(op);
+  sexp_gc_var2(cache, tmp);
+  if (k < 0 || k >= SEXP_OPCODE_PROC_CACHE_SIZE) return;
+  cache = sexp_opcode_proc(op);
+  if (k == 0 && !(cache && sexp_vectorp(cache))) {
+    sexp_opcode_proc(op) = proc;
+    return;
+  }
+  sexp_gc_preserve2(ctx, cache, tmp);
+  tmp = proc;
+  if (!(cache && sexp_vectorp(cache))) {
+    cache = sexp_make_vector(ctx, sexp_make_fixnum(SEXP_OPCODE_PROC_CACHE_SIZE),
+                             SEXP_FALSE);
+    if (!sexp_exceptionp(cache)) {
+      if (sexp_opcode_proc(op))
+        sexp_vector_data(cache)[0] = sexp_opcode_proc(op);
+      sexp_opcode_proc(op) = cache;
+    }
+  }
+  if (sexp_vectorp(cache))
+    sexp_vector_data(cache)[k] = tmp;
+  sexp_gc_release2(ctx);
+}
 
 #if SEXP_USE_NATIVE_X86
 #include "opt/x86.c"
@@ -799,11 +840,11 @@ static sexp make_opcode_procedure (sexp ctx, sexp op, sexp_uint_t i, sexp_sint_t
   int j = i+(flags & SEXP_PROC_VARIADIC);
   sexp ls, res, env;
   sexp_gc_var6(bc, params, ref, refs, lambda, ctx2);
-  if (j == sexp_opcode_num_args(op)) { /* return before preserving */
-    if (sexp_opcode_proc(op)) return sexp_opcode_proc(op);
+  if ((res = opcode_proc_cache_ref(op, j))) { /* return before preserving */
+    return res;
   } else if (j < sexp_opcode_num_args(op)) {
     return sexp_compile_error(ctx, "not enough args for opcode", op);
-  } else if (! sexp_opcode_variadic_p(op)) { /* i > num_args */
+  } else if (j > sexp_opcode_num_args(op) && ! sexp_opcode_variadic_p(op)) {
     return sexp_compile_error(ctx, "too many args for opcode", op);
   }
   sexp_gc_preserve6(ctx, bc, params, ref, refs, lambda, ctx2);
@@ -829,8 +870,7 @@ static sexp make_opcode_procedure (sexp ctx, sexp op, sexp_uint_t i, sexp_sint_t
       bc = sexp_complete_bytecode(ctx2);
       sexp_bytecode_name(bc) = sexp_opcode_name(op);
       res=sexp_make_procedure(ctx2, sexp_make_fixnum(flags), sexp_make_fixnum(i), bc, SEXP_VOID);
-      if (j == sexp_opcode_num_args(op))
-        sexp_opcode_proc(op) = res;
+      opcode_proc_cache_set(ctx, op, j, res);
     }
   }
   sexp_gc_release6(ctx);
