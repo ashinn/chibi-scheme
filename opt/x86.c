@@ -4678,11 +4678,11 @@ static sexp make_opcode_procedure (sexp ctx, sexp op, sexp_uint_t i, sexp_sint_t
   int j = i + (flags & SEXP_PROC_VARIADIC);
   sexp ls, res, env;
   sexp_gc_var6(bc, params, ref, refs, lambda, ctx2);
-  if (j == sexp_opcode_num_args(op)) {
-    if (sexp_opcode_proc(op)) return sexp_opcode_proc(op);
+  if ((res = opcode_proc_cache_ref(op, j))) {
+    return res;
   } else if (j < sexp_opcode_num_args(op)) {
     return sexp_compile_error(ctx, "not enough args for opcode", op);
-  } else if (!sexp_opcode_variadic_p(op)) {
+  } else if (j > sexp_opcode_num_args(op) && !sexp_opcode_variadic_p(op)) {
     return sexp_compile_error(ctx, "too many args for opcode", op);
   }
   sexp_gc_preserve6(ctx, bc, params, ref, refs, lambda, ctx2);
@@ -4712,8 +4712,7 @@ static sexp make_opcode_procedure (sexp ctx, sexp op, sexp_uint_t i, sexp_sint_t
       bc = sexp_complete_bytecode(ctx2);
       sexp_bytecode_name(bc) = sexp_opcode_name(op);
       res = sexp_make_procedure(ctx2, sexp_make_fixnum(flags), sexp_make_fixnum(i), bc, SEXP_VOID);
-      if (j == sexp_opcode_num_args(op))
-        sexp_opcode_proc(op) = res;
+      opcode_proc_cache_set(ctx, op, j, res);
     }
   }
   sexp_gc_release6(ctx);
