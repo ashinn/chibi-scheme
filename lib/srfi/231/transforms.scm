@@ -361,8 +361,18 @@
               (let* ((ls (cons array arrays))
                      (getters (map array-getter ls)))
                 (assert (same-dimensions? ls))
-                (lambda multi-index
-                  (apply f (map (lambda (g) (apply g multi-index)) getters))))))
+                (case (list (length ls) (array-dimension array))
+                  (((1 1))
+                   (lambda (i) (f ((car getters) i))))
+                  (((1 2))
+                   (lambda (i j) (f ((car getters) i j))))
+                  (((2 1))
+                   (lambda (i) (f ((car getters) i) ((cadr getters) i))))
+                  (((2 2))
+                   (lambda (i j) (f ((car getters) i j) ((cadr getters) i j))))
+                  (else
+                   (lambda multi-index
+                     (apply f (map (lambda (g) (apply g multi-index)) getters))))))))
 
 (define (array-for-each f array . arrays)
   (if (null? arrays)
