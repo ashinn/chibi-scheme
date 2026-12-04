@@ -189,12 +189,12 @@
     (proc (stream-car strm))
     (stream-for-each proc (stream-cdr strm))))
 
-(define (stream-fold kons knil strm)
-  (assert (procedure? kons) (stream? strm))
-  (let fold ((acc knil) (strm strm))
+(define (stream-fold proc base strm)
+  (assert (procedure? proc) (stream? strm))
+  (let fold ((acc base) (strm strm))
     (if (stream-null? strm)
         acc
-        (fold (kons (stream-car strm) acc) (stream-cdr strm)))))
+        (fold (proc acc (stream-car strm)) (stream-cdr strm)))))
 
 (define (stream-scan proc base strm)
   (assert (procedure? proc) (stream? strm))
