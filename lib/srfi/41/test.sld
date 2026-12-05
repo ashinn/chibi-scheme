@@ -190,6 +190,7 @@
        (stream-fold "four" 0 strm123))
       (test-error (stream-fold + 0 '())) ; "stream-fold: non-stream argument"
       (test 6 (stream-fold + 0 strm123))
+      (test -6 (stream-fold - 0 strm123))
 
       ;; stream-for-each
       (test-error ; "stream-for-each: non-procedural argument"
