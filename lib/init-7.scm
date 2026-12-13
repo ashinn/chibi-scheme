@@ -31,7 +31,9 @@
 (define (list-tail ls k)
   (if (eq? k 0)
       ls
-      (list-tail (cdr ls) (- k 1))))
+      (if (null? ls)
+          (error "list-tail: insufficient list length for index" k)
+          (list-tail (cdr ls) (- k 1)))))
 
 (define (list-ref ls k) (car (list-tail ls k)))
 
