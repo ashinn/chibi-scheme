@@ -194,7 +194,7 @@
   (let fold ((acc knil) (strm strm))
     (if (stream-null? strm)
         acc
-        (fold (kons (stream-car strm) acc) (stream-cdr strm)))))
+        (fold (kons acc (stream-car strm)) (stream-cdr strm)))))
 
 (define (stream-scan proc base strm)
   (assert (procedure? proc) (stream? strm))
