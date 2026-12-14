@@ -29,6 +29,89 @@
           (thread-start! t)
           (thread-join! t 0.1 'timeout)))
 
+      (let ((p (make-parameter 'default))
+            (q (make-parameter 'default)))
+
+        (test "thread inherits creation-time parameter" 'creation
+          (let ((t (parameterize ((p 'creation))
+                     (make-thread (lambda () (p))))))
+            (thread-start! t)
+            (thread-join! t)))
+
+        (test "thread inherits creator rather than starter parameter" 'creation
+          (let ((t (parameterize ((p 'creation))
+                     (make-thread (lambda () (p))))))
+            (parameterize ((p 'starter))
+              (thread-start! t)
+              (thread-join! t))))
+
+        (test "thread preserves nested parameter precedence" '(inner other)
+          (let ((t (parameterize ((p 'outer) (q 'other))
+                     (parameterize ((p 'inner))
+                       (make-thread (lambda () (list (p) (q))))))))
+            (thread-start! t)
+            (thread-join! t)))
+
+        (test "thread restores inherited parameter after parameterize"
+            '(creation child creation)
+          (let ((t (parameterize ((p 'creation))
+                     (make-thread
+                      (lambda ()
+                        (list (p)
+                              (parameterize ((p 'child)) (p))
+                              (p)))))))
+            (thread-start! t)
+            (thread-join! t)))
+
+        (test "grandchild inherits parameter" 'creation
+          (let ((t (parameterize ((p 'creation))
+                     (make-thread
+                      (lambda ()
+                        (thread-join!
+                         (thread-start!
+                          (make-thread (lambda () (p))))))))))
+            (thread-start! t)
+            (thread-join! t)))
+
+        (test "parent parameter remains unchanged" 'default (p)))
+
+      (test "thread inherits current ports" '(#t #t #t)
+        (let* ((in (open-input-string ""))
+               (out (open-output-string))
+               (err (open-output-string))
+               (t (parameterize ((current-input-port in)
+                                 (current-output-port out)
+                                 (current-error-port err))
+                    (make-thread
+                     (lambda ()
+                       (list (eq? (current-input-port) in)
+                             (eq? (current-output-port) out)
+                             (eq? (current-error-port) err)))))))
+          (thread-start! t)
+          (thread-join! t)))
+
+      (test "thread inheritance does not rerun parameter converter" '(42 2)
+        (let* ((count 0)
+               (p (make-parameter 0
+                    (lambda (value)
+                      (set! count (+ count 1))
+                      value)))
+               (t (parameterize ((p 42))
+                    (make-thread (lambda () (p))))))
+          (thread-start! t)
+          (let ((value (thread-join! t)))
+            (list value count))))
+
+      (test "thread does not inherit exception handler" #f
+        (let* ((handler (lambda (e) 'unexpected))
+               (t (with-exception-handler handler
+                    (lambda ()
+                      (make-thread
+                       (lambda ()
+                         (eq? (current-exception-handler) handler)))))))
+          (thread-start! t)
+          (thread-join! t)))
+
       (test "basic mutex" 'ok
         (let ((m (make-mutex)))
           (and (mutex? m) 'ok)))

@@ -86,9 +86,10 @@ sexp sexp_make_thread (sexp ctx, sexp self, sexp_sint_t n, sexp thunk, sexp name
 #if ! SEXP_USE_NATIVE_X86
   sexp *stack;
 #endif
-  sexp_gc_var1(res);
+  sexp ls;
+  sexp_gc_var2(res, params);
   sexp_assert_type(ctx, sexp_procedurep, SEXP_PROCEDURE, thunk);
-  sexp_gc_preserve1(ctx, res);
+  sexp_gc_preserve2(ctx, res, params);
   res = sexp_make_eval_context(ctx, SEXP_FALSE, sexp_context_env(ctx), 0, 0);
   sexp_context_name(res) = name;
   sexp_context_proc(res) = thunk;
@@ -104,14 +105,20 @@ sexp sexp_make_thread (sexp ctx, sexp self, sexp_sint_t n, sexp thunk, sexp name
 #endif
   sexp_context_dk(res) = sexp_make_vector(res, SEXP_FOUR, SEXP_FALSE);
   sexp_vector_set(sexp_context_dk(res), SEXP_ZERO, SEXP_ZERO);
-  /* reset parameters */
-  sexp_context_params(res) = SEXP_NULL;
-  /* alternately reset only the current exception handler */
-  /* for (ls1=sexp_context_params(ctx), ls2=SEXP_NULL; sexp_pairp(ls1); ls1=sexp_cdr(ls1)) */
-  /*   if (sexp_caar(ls1) != sexp_global(ctx, SEXP_G_ERR_HANDLER)) */
-  /*     ls2 = sexp_cons(ctx, sexp_car(ls1), ls2); */
-  /* sexp_context_params(res) = ls2; */
-  sexp_gc_release1(ctx);
+  /* Inherit the parameter environment, but not the exception handler.
+   Preserve lookup order, including shadowed bindings. */
+  params = SEXP_NULL;
+  for (ls=sexp_context_params(ctx); sexp_pairp(ls); ls=sexp_cdr(ls)) {
+    if (sexp_caar(ls) != sexp_global(ctx, SEXP_G_ERR_HANDLER)) {
+      params = sexp_cons(ctx, sexp_car(ls), params);
+      if (sexp_exceptionp(params)) {
+        sexp_gc_release2(ctx);
+        return params;
+      }
+    }
+  }
+  sexp_context_params(res) = sexp_nreverse(ctx, params);
+  sexp_gc_release2(ctx);
   return res;
 }
 
