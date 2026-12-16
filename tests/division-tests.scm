@@ -462,6 +462,9 @@
 (test -100000000000000000000
       (balanced-remainder -1300000000000000000000 -400000000000000000000))
 
+(test '(274877906944 274877906944)
+      (values->list (balanced/ (expt 2 100) 4611686018427387903)))
+
 (test-end)
 
 (test-begin "remainder infinity")
