@@ -77,7 +77,8 @@
   (uri->string (request-uri request)))
 
 (define (request-path request)
-  (uri-path (request-uri request)))
+  (path-strip-leading-parents
+   (path-normalize (uri-path (request-uri request)))))
 
 (define (copy-request r)
   (%make-request

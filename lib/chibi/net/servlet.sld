@@ -24,5 +24,5 @@
    (scheme base) (scheme read) (scheme write) (scheme file)
    (srfi 9) (srfi 39) (srfi 69) (srfi 98)
    (chibi ast) (chibi io) (chibi uri) (chibi mime) (chibi log) (chibi config)
-   (chibi filesystem) (chibi net) (chibi net server-util))
+   (chibi filesystem) (chibi net) (chibi net server-util) (chibi pathname))
   (include "servlet.scm"))
