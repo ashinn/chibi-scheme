@@ -8,6 +8,10 @@
 #include <pthread.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <errno.h>
+#if SEXP_USE_POLL_PORT
+#include <poll.h>
+#endif
 #include <string.h>
 #include <ctype.h>
 #include <setjmp.h>
@@ -666,13 +670,26 @@ sexp sexp_native_yield (sexp ctx) {
   if (!sexp_applicablep(sched) || sexp_truep(sexp_global(ctx, SEXP_G_ATOMIC_P))) {
     return SEXP_VOID;
   }
-  sexp next_ctx = sexp_apply1(ctx, sched, ctx);
-  if (sexp_exceptionp(next_ctx)) {
-    return next_ctx;
-  }
-  if (next_ctx != ctx && sexp_contextp(next_ctx)) {
-    sexp_fiber_switch(ctx, next_ctx);
-  }
+  do {
+    if (sexp_context_interruptp(ctx)) {
+      sexp_context_interruptp(ctx) = 0;
+      sexp_context_waitp(ctx) = 0;
+      return sexp_native_raise_exception(ctx, SEXP_FALSE, sexp_global(ctx, SEXP_G_INTERRUPT_ERROR));
+    }
+    sexp next_ctx = sexp_apply1(ctx, sched, ctx);
+    if (sexp_exceptionp(next_ctx)) {
+      return next_ctx;
+    }
+    if (next_ctx != ctx && sexp_contextp(next_ctx)) {
+      if (!sexp_context_fiber_sp(next_ctx)) {
+        break;
+      }
+      sexp_fiber_switch(ctx, next_ctx);
+    }
+    if (sexp_context_refuel(ctx) <= 0) {
+      break;
+    }
+  } while (sexp_context_waitp(ctx));
   return SEXP_VOID;
 }
 
@@ -1215,19 +1232,52 @@ static sexp sexp_native_dispatch_op_inner (sexp ctx, sexp self, sexp op, sexp_si
       sexp str = args[0];
       sexp len_obj = args[1];
       sexp port = nargs > 2 ? args[2] : sexp_current_output_port(ctx);
-      sexp_sint_t len;
+      sexp_sint_t len, total_len, i;
       const char *data;
       if (sexp_stringp(str)) {
         data = sexp_string_data(str);
-        len = (len_obj == SEXP_TRUE) ? sexp_string_size(str) : (sexp_fixnump(len_obj) ? sexp_unbox_fixnum(len_obj) : 0);
+        total_len = sexp_string_size(str);
       } else if (sexp_bytesp(str)) {
         data = sexp_bytes_data(str);
-        len = (len_obj == SEXP_TRUE) ? sexp_bytes_length(str) : (sexp_fixnump(len_obj) ? sexp_unbox_fixnum(len_obj) : 0);
+        total_len = sexp_bytes_length(str);
       } else {
         return sexp_type_exception(ctx, self, SEXP_STRING, str);
       }
-      sexp_write_string_n(ctx, data, len, port);
-      return SEXP_VOID;
+      if (len_obj == SEXP_TRUE)
+        len = total_len;
+      else if (sexp_fixnump(len_obj))
+        len = sexp_unbox_fixnum(len_obj);
+      else
+        return sexp_user_exception(ctx, self, "write-string: not an integer", sexp_list1(ctx, len_obj));
+      if (len < 0 || len > total_len)
+        return sexp_user_exception(ctx, self, "write-string: not a valid string count", sexp_list2(ctx, str, len_obj));
+      if (!sexp_oportp(port))
+        return sexp_user_exception(ctx, self, "write-string: not an output-port", sexp_list1(ctx, port));
+      if (!sexp_port_openp(port))
+        return sexp_user_exception(ctx, self, "write-string: port is closed", port);
+#if SEXP_USE_GREEN_THREADS
+      errno = 0;
+#endif
+      i = sexp_write_string_n(ctx, data, len, port);
+#if SEXP_USE_GREEN_THREADS
+      if (i < len && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+        if (sexp_port_stream(port)) clearerr(sexp_port_stream(port));
+        if (i > 0) {
+          sexp rem = sexp_make_bytes(ctx, sexp_make_fixnum(len - i), SEXP_VOID);
+          if (!sexp_exceptionp(rem)) {
+            memcpy(sexp_bytes_data(rem), data + i, len - i);
+            args[0] = rem;
+            args[1] = sexp_make_fixnum(len - i);
+          }
+        }
+        if (sexp_applicablep(sexp_global(ctx, SEXP_G_THREADS_BLOCKER)))
+          sexp_apply2(ctx, sexp_global(ctx, SEXP_G_THREADS_BLOCKER), port, SEXP_FALSE);
+        else
+          sexp_poll_output(ctx, port);
+        return sexp_global(ctx, SEXP_G_IO_BLOCK_ERROR);
+      }
+#endif
+      return sexp_make_fixnum(i);
     }
   case SEXP_OP_READ_CHAR:
     return sexp_read_char_op(ctx, self, nargs, nargs > 0 ? args[0] : sexp_current_input_port(ctx));
@@ -1325,10 +1375,26 @@ static inline int sexp_opcode_can_fail (sexp_sint_t code, sexp_sint_t oclass) {
 }
 
 sexp sexp_native_dispatch_op (sexp ctx, sexp self, sexp op, sexp_sint_t nargs, sexp *args) {
-  sexp res = sexp_native_dispatch_op_inner(ctx, self, op, nargs, args);
-  if (!res) res = SEXP_VOID;
   sexp_sint_t code = sexp_opcode_code(op);
   sexp_sint_t oclass = sexp_opcode_class(op);
+  sexp res;
+#if SEXP_USE_GREEN_THREADS
+ retry:
+#endif
+  res = sexp_native_dispatch_op_inner(ctx, self, op, nargs, args);
+  if (!res) res = SEXP_VOID;
+#if SEXP_USE_GREEN_THREADS
+  if (sexp_exceptionp(res)) {
+    if (res == sexp_global(ctx, SEXP_G_IO_BLOCK_ERROR)) {
+      sexp_native_yield(ctx);
+      goto retry;
+    } else if (res == sexp_global(ctx, SEXP_G_IO_BLOCK_ONCE_ERROR)) {
+      if (nargs > 0) args[nargs - 1] = SEXP_ZERO;
+      sexp_native_yield(ctx);
+      goto retry;
+    }
+  }
+#endif
   if (sexp_trampolinep(res)) {
     if (sexp_not(sexp_trampoline_procedure(res)) && sexp_pairp(sexp_trampoline_args(res))) {
       return sexp_car(sexp_trampoline_args(res));
@@ -4839,7 +4905,20 @@ sexp sexp_print_exception_stack_trace_op (sexp ctx, sexp self, sexp_sint_t n, se
 }
 
 int sexp_poll_port (sexp ctx, sexp port, int inputp) {
+#if SEXP_USE_POLL_PORT
+  struct pollfd pfd;
+  int fd = sexp_port_fileno(port);
+  if (fd < 0) {
+    usleep(SEXP_POLL_SLEEP_TIME);
+    return -1;
+  }
+  pfd.fd = fd;
+  pfd.events = inputp ? POLLIN : POLLOUT;
+  pfd.revents = 0;
+  return poll(&pfd, 1, 10);
+#else
   return 0;
+#endif
 }
 
 sexp sexp_fcall (sexp ctx, sexp self, sexp_sint_t n, sexp f) {
@@ -4847,16 +4926,36 @@ sexp sexp_fcall (sexp ctx, sexp self, sexp_sint_t n, sexp f) {
 }
 
 sexp sexp_write_char_op (sexp ctx, sexp self, sexp_sint_t n, sexp ch, sexp out) {
+  int i;
   if (n < 2 || !out) out = sexp_current_output_port(ctx);
   if (!sexp_charp(ch)) return sexp_type_exception(ctx, self, SEXP_CHAR, ch);
   if (!sexp_oportp(out)) return sexp_type_exception(ctx, self, SEXP_OPORT, out);
   if (!sexp_port_openp(out)) return sexp_user_exception(ctx, self, "write-char: port is closed", out);
+#if SEXP_USE_GREEN_THREADS
+  errno = 0;
+#endif
 #if SEXP_USE_UTF8_STRINGS
   if (sexp_unbox_character(ch) >= 0x80)
-    sexp_write_utf8_char(ctx, sexp_unbox_character(ch), out);
+    i = sexp_write_utf8_char(ctx, sexp_unbox_character(ch), out);
   else
 #endif
-    sexp_write_char(ctx, sexp_unbox_character(ch), out);
+    i = sexp_write_char(ctx, sexp_unbox_character(ch), out);
+  if (i == EOF) {
+    if (!sexp_port_openp(out))
+      return sexp_user_exception(ctx, self, "write-char: port is closed", out);
+#if SEXP_USE_GREEN_THREADS
+    if ((sexp_port_stream(out) ? ferror(sexp_port_stream(out)) : 1)
+        && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      if (sexp_port_stream(out)) clearerr(sexp_port_stream(out));
+      if (sexp_applicablep(sexp_global(ctx, SEXP_G_THREADS_BLOCKER)))
+        sexp_apply2(ctx, sexp_global(ctx, SEXP_G_THREADS_BLOCKER), out, SEXP_FALSE);
+      else
+        sexp_poll_output(ctx, out);
+      return sexp_global(ctx, SEXP_G_IO_BLOCK_ERROR);
+    }
+#endif
+    return sexp_user_exception(ctx, self, "failed to write char to port", out);
+  }
   return SEXP_VOID;
 }
 
@@ -4864,8 +4963,26 @@ sexp sexp_read_char_op (sexp ctx, sexp self, sexp_sint_t n, sexp in) {
   if (n < 1 || !in) in = sexp_current_input_port(ctx);
   if (!sexp_iportp(in)) return sexp_type_exception(ctx, self, SEXP_IPORT, in);
   if (!sexp_port_openp(in)) return sexp_user_exception(ctx, self, "read-char: port is closed", in);
+#if SEXP_USE_GREEN_THREADS
+  errno = 0;
+#endif
   int i = sexp_read_char(ctx, in);
-  if (i == EOF) return SEXP_EOF;
+  if (i == EOF) {
+    if (!sexp_port_openp(in))
+      return sexp_user_exception(ctx, self, "read-char: port is closed", in);
+#if SEXP_USE_GREEN_THREADS
+    if ((sexp_port_stream(in) ? ferror(sexp_port_stream(in)) : 1)
+        && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      if (sexp_port_stream(in)) clearerr(sexp_port_stream(in));
+      if (sexp_applicablep(sexp_global(ctx, SEXP_G_THREADS_BLOCKER)))
+        sexp_apply2(ctx, sexp_global(ctx, SEXP_G_THREADS_BLOCKER), in, SEXP_FALSE);
+      else
+        sexp_poll_input(ctx, in);
+      return sexp_global(ctx, SEXP_G_IO_BLOCK_ERROR);
+    }
+#endif
+    return SEXP_EOF;
+  }
 #if SEXP_USE_UTF8_STRINGS
   if (i >= 0x80) return sexp_read_utf8_char(ctx, in, i);
 #endif
@@ -4877,12 +4994,31 @@ sexp sexp_peek_char_op (sexp ctx, sexp self, sexp_sint_t n, sexp in) {
   if (n < 1 || !in) in = sexp_current_input_port(ctx);
   if (!sexp_iportp(in)) return sexp_type_exception(ctx, self, SEXP_IPORT, in);
   if (!sexp_port_openp(in)) return sexp_user_exception(ctx, self, "peek-char: port is closed", in);
+#if SEXP_USE_GREEN_THREADS
+  errno = 0;
+#endif
   int i = sexp_read_char(ctx, in);
-  if (i == EOF) return SEXP_EOF;
+  if (i == EOF) {
+    if (!sexp_port_openp(in))
+      return sexp_user_exception(ctx, self, "peek-char: port is closed", in);
+#if SEXP_USE_GREEN_THREADS
+    if ((sexp_port_stream(in) ? ferror(sexp_port_stream(in)) : 1)
+        && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      if (sexp_port_stream(in)) clearerr(sexp_port_stream(in));
+      if (sexp_applicablep(sexp_global(ctx, SEXP_G_THREADS_BLOCKER)))
+        sexp_apply2(ctx, sexp_global(ctx, SEXP_G_THREADS_BLOCKER), in, SEXP_FALSE);
+      else
+        sexp_poll_input(ctx, in);
+      return sexp_global(ctx, SEXP_G_IO_BLOCK_ERROR);
+    }
+#endif
+    return SEXP_EOF;
+  }
 #if SEXP_USE_UTF8_STRINGS
   if (i >= 0x80) {
     sexp tmp = sexp_read_utf8_char(ctx, in, i);
-    sexp_push_utf8_char(ctx, sexp_unbox_character(tmp), in);
+    if (!sexp_exceptionp(tmp))
+      sexp_push_utf8_char(ctx, sexp_unbox_character(tmp), in);
     return tmp;
   }
 #endif
