@@ -3232,7 +3232,10 @@ sexp sexp_read_number (sexp ctx, sexp in, int base, int exactp) {
 #if SEXP_USE_BIGNUMS
     if (val > (SEXP_MAX_FIXNUM - digit) / base) {
       sexp_push_char(ctx, c, in);
-      return sexp_read_bignum(ctx, in, val, (negativep ? -1 : 1), base);
+      res = sexp_read_bignum(ctx, in, val, (negativep ? -1 : 1), base);
+      if (inexactp && !sexp_exceptionp(res))
+        res = sexp_exact_to_inexact(ctx, NULL, 2, res);
+      return res;
     }
 #endif
     val = val * base + digit;
@@ -3841,8 +3844,12 @@ sexp sexp_read_raw (sexp ctx, sexp in, sexp *shares) {
       break;
     case 'i': case 'I':
       res = sexp_read(ctx, in);
-      if (sexp_exact_integerp(res))
+      if (sexp_fixnump(res))
         res = sexp_make_flonum(ctx, sexp_unbox_fixnum(res));
+#if SEXP_USE_BIGNUMS
+      else if (sexp_bignump(res))
+        res = sexp_make_flonum(ctx, sexp_bignum_to_double(res));
+#endif
 #if SEXP_USE_RATIOS
       else if (sexp_ratiop(res))
         res = sexp_make_flonum(ctx, sexp_ratio_to_double(ctx, res));
