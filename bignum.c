@@ -918,6 +918,8 @@ sexp sexp_ratio_round (sexp ctx, sexp a) {
   } else {
     r = sexp_remainder(ctx, sexp_ratio_numerator(a), sexp_ratio_denominator(a));
     r = sexp_mul(ctx, r, SEXP_TWO);
+    if (r == sexp_make_fixnum(SEXP_MIN_FIXNUM))
+      r = sexp_fixnum_to_bignum(ctx, r);
     if (sexp_exact_negativep(r)) {sexp_negate(r);}
     if (sexp_unbox_fixnum(sexp_compare(ctx, r, sexp_ratio_denominator(a))) > 0)
       q = sexp_add(ctx, q, (sexp_exact_negativep(sexp_ratio_numerator(a)) ? SEXP_NEG_ONE : SEXP_ONE));
@@ -1775,7 +1777,12 @@ sexp sexp_quotient (sexp ctx, sexp a, sexp b) {
     }
     break;
   case SEXP_NUM_FIX_BIG:
-    r = SEXP_ZERO;
+    /* |a| < |b| except for the most negative fixnum, whose magnitude */
+    /* doesn't fit in a fixnum and can equal |b| */
+    if (a == sexp_make_fixnum(SEXP_MIN_FIXNUM))
+      r = sexp_quotient(ctx, tmp=sexp_fixnum_to_bignum(ctx, a), b);
+    else
+      r = SEXP_ZERO;
     break;
   case SEXP_NUM_BIG_FIX:
     b = tmp = sexp_fixnum_to_bignum(ctx, b);
@@ -1854,7 +1861,11 @@ sexp sexp_remainder (sexp ctx, sexp a, sexp b) {
     r = sexp_fx_rem(a, b);
     break;
   case SEXP_NUM_FIX_BIG:
-    r = a;
+    /* see sexp_quotient */
+    if (a == sexp_make_fixnum(SEXP_MIN_FIXNUM))
+      r = sexp_remainder(ctx, tmp=sexp_fixnum_to_bignum(ctx, a), b);
+    else
+      r = a;
     break;
   case SEXP_NUM_BIG_FIX:
     r = sexp_bignum_fxrem(ctx, a, sexp_unbox_fixnum(b));
