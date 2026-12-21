@@ -123,6 +123,10 @@
       (test 0 (arithmetic-shift 1 -63))
       (test 0 (arithmetic-shift 1 -64))
       (test 0 (arithmetic-shift 1 -65))
+      (test -1 (arithmetic-shift -1 -63))
+      (test -1 (arithmetic-shift -1 -64))
+      (test -1 (arithmetic-shift -1 -65))
+      (test -1 (arithmetic-shift -5 -100))
 
       (test #x1000000000000000100000000000000000000000000000000
           (arithmetic-shift #x100000000000000010000000000000000 64))
