@@ -12,6 +12,8 @@
       (test 4 (integer-length #b1000))
       (test 5 (integer-length #b10000))
       (test 6 (integer-length #b110000))
+      (test 63 (integer-length (- (expt 2 63))))
+      (test 64 (integer-length (- (expt 2 64))))
       (test 0 (bitwise-and #b0 #b1))
       (test 1 (bitwise-and #b1 #b1))
       (test 0 (bitwise-and #b1 #b10))
@@ -75,6 +77,17 @@
       (test 340282366920938463463374607431768211456
           (bitwise-and 340282366920938463463374607431768211456
                        (bitwise-not 18446744073709551616)))
+      (test (expt 2 63) (bitwise-and -1 (expt 2 63)))
+      (test (expt 2 63) (bitwise-and -65536 (expt 2 63)))
+      (test (expt 2 127) (bitwise-and -1 (expt 2 127)))
+      (test (expt 2 63) (bitwise-and (expt 2 63) (- (expt 2 62))))
+      (test (- (+ (expt 2 63) 65536))
+          (bitwise-and (- -1 (expt 2 63)) -65536))
+      (test (- -1 (expt 2 63)) (bitwise-ior (- -1 (expt 2 63)) (expt 2 62)))
+      (test (- -1 (expt 2 127)) (bitwise-ior (- -1 (expt 2 127)) (expt 2 62)))
+      (test (- -1 (expt 2 63)) (bitwise-nand -1 (expt 2 63)))
+      (test (expt 2 63) (bitwise-andc1 0 (expt 2 63)))
+      (test (- -1 (expt 2 127)) (bitwise-orc1 (expt 2 127) (expt 2 62)))
 
       (test 1 (arithmetic-shift 1 0))
       (test 2 (arithmetic-shift 1 1))
@@ -110,6 +123,10 @@
       (test 0 (arithmetic-shift 1 -63))
       (test 0 (arithmetic-shift 1 -64))
       (test 0 (arithmetic-shift 1 -65))
+      (test -1 (arithmetic-shift -1 -63))
+      (test -1 (arithmetic-shift -1 -64))
+      (test -1 (arithmetic-shift -1 -65))
+      (test -1 (arithmetic-shift -5 -100))
 
       (test #x1000000000000000100000000000000000000000000000000
           (arithmetic-shift #x100000000000000010000000000000000 64))
@@ -119,11 +136,18 @@
       (test 78 (arithmetic-shift 100000000000000000000000000000000 -100))
       (test -200000000000000000000000000000000
           (arithmetic-shift -100000000000000000000000000000000 1))
+      (test (- (expt 2 63)) (arithmetic-shift (- (expt 2 64)) -1))
+      (test -1 (arithmetic-shift (- (expt 2 63)) -63))
 
       (test-not (bit-set? 64 1))
       (test-assert (bit-set? 64 #x10000000000000000))
       (test-assert (bit-set? 1000000 -1))
       (test-assert (bit-set? 1000 -1))
+      (test-assert (bit-set? 1 (- -1 (expt 2 62))))
+      (test-not (bit-set? 127 (- -1 (expt 2 127))))
+
+      (test 1 (bit-count (- -1 (expt 2 62))))
+      (test 63 (bit-count (- (expt 2 63))))
 
       (test #b1010 (bit-field #b1101101010 0 4))
       (test #b101101 (bit-field #b1101101010 3 9))
@@ -165,6 +189,7 @@
       (test 2 (first-set-bit -28))
       (test 99 (first-set-bit (expt  2 99)))
       (test 99 (first-set-bit (expt -2 99)))
+      (test 0 (first-set-bit (- -1 (expt 2 127))))
 
       (test '(#t #f #t #f #t #t #t) (bitwise-fold cons '() #b1010111))
 
