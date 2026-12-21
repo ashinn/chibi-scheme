@@ -2540,6 +2540,16 @@
 (test-numeric-syntax "#d11/2" (/ 11 2) "11/2")
 (test-numeric-syntax "#o11/2" (/ 9 2) "9/2")
 (test-numeric-syntax "#b11/10" (/ 3 2) "3/2")
+;; Fractions with a bignum numerator and a non-decimal denominator
+(test-numeric-syntax "#x8000000000000077/10"
+                     9223372036854775927/16 "9223372036854775927/16")
+(test-numeric-syntax "#x10000000000000001/ff"
+                     18446744073709551617/255 "18446744073709551617/255")
+(test-numeric-syntax "#o-1000000000000000000001/16"
+                     -9223372036854775809/14 "-9223372036854775809/14")
+(test-numeric-syntax "#b10000000000000000000000000000000000000000000000000000000000000000/11"
+                     18446744073709551616/3 "18446744073709551616/3")
+(test 9223372036854775927/16 (string->number "8000000000000077/10" 16))
 ;; Complex numbers with prefixes
 ;;(test-numeric-syntax "#x10+11i" (make-rectangular 16 17) "16+17i")
 (test-numeric-syntax "#d1.0+1.0i" (make-rectangular 1.0 1.0) "1.0+1.0i" "1.+1.i")
@@ -2548,7 +2558,8 @@
 ;;(test-numeric-syntax "#b10+11i" (make-rectangular 2 3) "2+3i")
 ;;(test-numeric-syntax "#e1.0+1.0i" (make-rectangular 1 1) "1+1i" "1+i")
 ;;(test-numeric-syntax "#i1.0+1.0i" (make-rectangular 1.0 1.0) "1.0+1.0i" "1.+1.i")
-(test #f (string->number "#x4000000000000001/3e1"))
+(test 4611686018427387905/993 (string->number "#x4000000000000001/3e1"))
+(test #f (string->number "40000000000000000001/3e1"))
 
 (define-syntax test-precision
   (syntax-rules ()
