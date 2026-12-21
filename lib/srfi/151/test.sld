@@ -75,6 +75,17 @@
       (test 340282366920938463463374607431768211456
           (bitwise-and 340282366920938463463374607431768211456
                        (bitwise-not 18446744073709551616)))
+      (test (expt 2 63) (bitwise-and -1 (expt 2 63)))
+      (test (expt 2 63) (bitwise-and -65536 (expt 2 63)))
+      (test (expt 2 127) (bitwise-and -1 (expt 2 127)))
+      (test (expt 2 63) (bitwise-and (expt 2 63) (- (expt 2 62))))
+      (test (- (+ (expt 2 63) 65536))
+          (bitwise-and (- -1 (expt 2 63)) -65536))
+      (test (- -1 (expt 2 63)) (bitwise-ior (- -1 (expt 2 63)) (expt 2 62)))
+      (test (- -1 (expt 2 127)) (bitwise-ior (- -1 (expt 2 127)) (expt 2 62)))
+      (test (- -1 (expt 2 63)) (bitwise-nand -1 (expt 2 63)))
+      (test (expt 2 63) (bitwise-andc1 0 (expt 2 63)))
+      (test (- -1 (expt 2 127)) (bitwise-orc1 (expt 2 127) (expt 2 62)))
 
       (test 1 (arithmetic-shift 1 0))
       (test 2 (arithmetic-shift 1 1))

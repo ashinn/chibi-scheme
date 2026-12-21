@@ -87,21 +87,20 @@ sexp sexp_bit_and (sexp ctx, sexp self, sexp_sint_t n, sexp x, sexp y) {
     } else if (sexp_bignump(y2)) {
       lenx = sexp_bignum_length(x2);
       leny = sexp_bignum_length(y2);
+      /* extra word for the sign; negative iff both operands are */
       if (leny < lenx)
-        res = sexp_copy_bignum(ctx, NULL, x2, 0);
+        res = sexp_copy_bignum(ctx, NULL, x2, lenx + 1);
       else
-        res = sexp_copy_bignum(ctx, NULL, y2, 0);
+        res = sexp_copy_bignum(ctx, NULL, y2, leny + 1);
       for (i=0, len=sexp_bignum_length(res); i<len; i++)
         sexp_bignum_data(res)[i]
           = (i<lenx ? sexp_bignum_data(x2)[i] : sexp_bignum_sign(x2) < 0 ? -1 : 0) &
             (i<leny ? sexp_bignum_data(y2)[i] : sexp_bignum_sign(y2) < 0 ? -1 : 0);
-      if ((sexp_bignum_sign(x2) < 0 || sexp_bignum_sign(y2) < 0) && ((sexp_sint_t)(sexp_bignum_data(res)[len-1])) < 0) {
+      if (sexp_bignum_sign(x2) < 0 && sexp_bignum_sign(y2) < 0) {
         sexp_set_twos_complement(res);
-        if (sexp_bignum_sign(res) > 0) {
-          sexp_negate_exact(res);
-        }
-      } else if (sexp_bignum_sign(res) < 0) {
-        sexp_negate_exact(res);
+        sexp_bignum_sign(res) = -1;
+      } else {
+        sexp_bignum_sign(res) = 1;
       }
     } else {
       res = sexp_type_exception(ctx, self, SEXP_FIXNUM, y2);
@@ -140,11 +139,11 @@ sexp sexp_bit_ior (sexp ctx, sexp self, sexp_sint_t n, sexp x, sexp y) {
         sexp_set_twos_complement(res);
     } else if (sexp_bignump(y) || sexp_fixnump(y)) {
       if (sexp_fixnump(y) || sexp_bignum_length(x) >= sexp_bignum_length(y)) {
-        res = sexp_copy_bignum(ctx, NULL, x, 0);
+        res = sexp_copy_bignum(ctx, NULL, x, sexp_bignum_length(x) + 1);
         len = sexp_bignum_length(res);
         tmp = sexp_fixnump(y) ? sexp_fixnum_to_twos_complement(ctx, y, len) : sexp_twos_complement(ctx, y);
       } else {
-        res = sexp_copy_bignum(ctx, NULL, y, 0);
+        res = sexp_copy_bignum(ctx, NULL, y, sexp_bignum_length(y) + 1);
         len = sexp_bignum_length(res);
         tmp = sexp_twos_complement(ctx, x);
       }
@@ -153,11 +152,10 @@ sexp sexp_bit_ior (sexp ctx, sexp self, sexp_sint_t n, sexp x, sexp y) {
       tmplen = sexp_bignum_length(tmp);
       for (i=0; i<len; i++)
         sexp_bignum_data(res)[i] |= (i<tmplen ? sexp_bignum_data(tmp)[i] : sexp_bignum_sign(tmp) < 0 ? -1 : 0);
-      if ((sexp_bignum_sign(res) < 0 || sexp_bignum_sign(tmp) < 0) && ((sexp_sint_t)(sexp_bignum_data(res)[len-1])) < 0) {
+      /* extra word for the sign; negative iff either operand is */
+      if (sexp_bignum_sign(res) < 0 || sexp_bignum_sign(tmp) < 0) {
         sexp_set_twos_complement(res);
-        if (sexp_bignum_sign(res) > 0) {
-          sexp_negate_exact(res);
-        }
+        sexp_bignum_sign(res) = -1;
       }
     } else {
       res = sexp_type_exception(ctx, self, SEXP_FIXNUM, y);
