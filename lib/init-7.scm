@@ -1357,7 +1357,9 @@
  (else (define inexact? flonum?)))
 (define (exact-integer? x) (if (fixnum? x) #t (bignum? x)))
 (define (integer? x)
-  (if (exact-integer? x) #t (and (flonum? x) (= x (truncate x)))))
+  (if (exact-integer? x)
+      #t
+      (and (flonum? x) (= x (truncate x)) (rational? x))))
 (define (number? x) (if (inexact? x) #t (exact? x)))
 (define complex? number?)
 (cond-expand
