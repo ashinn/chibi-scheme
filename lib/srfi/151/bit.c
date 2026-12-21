@@ -66,6 +66,13 @@ static sexp sexp_fixnum_to_twos_complement (sexp ctx, sexp x, int len) {
   return res;
 }
 
+#if SEXP_USE_BIGNUMS
+/* ~x = -1-x: non-negative for negative x, with the complement bits */
+static sexp sexp_bignum_not (sexp ctx, sexp x) {
+  return sexp_sub(ctx, SEXP_NEG_ONE, x);
+}
+#endif
+
 sexp sexp_bit_and (sexp ctx, sexp self, sexp_sint_t n, sexp x, sexp y) {
 #if SEXP_USE_BIGNUMS
   sexp_sint_t len, lenx, leny, i;
@@ -272,16 +279,21 @@ sexp sexp_arithmetic_shift (sexp ctx, sexp self, sexp_sint_t n, sexp i, sexp cou
 #if SEXP_USE_BIGNUMS
   } else if (sexp_bignump(i)) {
     len = sexp_bignum_hi(i);
-    if (c < 0) {
+    if (c < 0 && sexp_bignum_sign(i) < 0) {
+      sexp_gc_preserve1(ctx, res);
+      res = sexp_bignum_not(ctx, i);
+      res = sexp_arithmetic_shift(ctx, self, n, res, count);
+      res = sexp_bignum_not(ctx, res);
+      sexp_gc_release1(ctx);
+    } else if (c < 0) {
       c = -c;
       offset = c / (sizeof(sexp_uint_t)*CHAR_BIT);
       bit_shift = c - offset*(sizeof(sexp_uint_t)*CHAR_BIT);
       if (len < offset) {
-        res = sexp_make_fixnum(sexp_bignum_sign(i) > 0 ? 0 : -1);
+        res = SEXP_ZERO;
       } else {
         res = sexp_make_bignum(ctx, len - offset + 1);
         if (!sexp_exceptionp(res)) {
-          sexp_bignum_sign(res) = sexp_bignum_sign(i);
           for (j=len-offset-1, tmp=0; j>=0; j--) {
             sexp_bignum_data(res)[j]
               = (sexp_bignum_data(i)[j+offset] >> bit_shift)+ tmp;
@@ -289,8 +301,6 @@ sexp sexp_arithmetic_shift (sexp ctx, sexp self, sexp_sint_t n, sexp i, sexp cou
               tmp = sexp_bignum_data(i)[j+offset]
                 << (sizeof(sexp_uint_t)*CHAR_BIT-bit_shift);
           }
-          if (sexp_bignum_sign(res) < 0)
-            res = sexp_bignum_fxadd(ctx, res, 1);
         }
       }
     } else {
@@ -337,6 +347,8 @@ sexp sexp_bit_count (sexp ctx, sexp self, sexp_sint_t n, sexp x) {
     i = sexp_unbox_fixnum(x);
     res = sexp_make_fixnum(bit_count(i<0 ? ~i : i));
 #if SEXP_USE_BIGNUMS
+  } else if (sexp_bignump(x) && sexp_bignum_sign(x) < 0) {
+    res = sexp_bit_count(ctx, self, n, sexp_bignum_not(ctx, x));
   } else if (sexp_bignump(x)) {
     for (i=count=0; i<(sexp_sint_t)sexp_bignum_length(x); i++)
       count += bit_count(sexp_bignum_data(x)[i]);
@@ -378,6 +390,8 @@ sexp sexp_integer_length (sexp ctx, sexp self, sexp_sint_t n, sexp x) {
     tmp = sexp_unbox_fixnum(x);
     return sexp_make_fixnum(integer_log2(tmp < 0 ? -tmp-1 : tmp));
 #if SEXP_USE_BIGNUMS
+  } else if (sexp_bignump(x) && sexp_bignum_sign(x) < 0) {
+    return sexp_integer_length(ctx, self, n, sexp_bignum_not(ctx, x));
   } else if (sexp_bignump(x)) {
     hi = sexp_bignum_hi(x);
     return sexp_make_fixnum(integer_log2(sexp_bignum_data(x)[hi-1])
@@ -403,6 +417,8 @@ sexp sexp_bit_set_p (sexp ctx, sexp self, sexp_sint_t n, sexp i, sexp x) {
                              ? (sexp_unbox_fixnum(x) & ((sexp_uint_t)1<<pos))
                              : sexp_unbox_fixnum(x) < 0);
 #if SEXP_USE_BIGNUMS
+  } else if (sexp_bignump(x) && sexp_bignum_sign(x) < 0) {
+    return sexp_make_boolean(sexp_not(sexp_bit_set_p(ctx, self, n, i, sexp_bignum_not(ctx, x))));
   } else if (sexp_bignump(x)) {
     pos /= (sizeof(sexp_uint_t)*CHAR_BIT);
     rem = (sexp_unbox_fixnum(i) - pos*sizeof(sexp_uint_t)*CHAR_BIT);
