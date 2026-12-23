@@ -149,13 +149,14 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; scribble parser
 
+;; the punctuation before an opening brace, in reverse
 (define (read-punctuation in)
   (if (not (eqv? #\| (peek-char in)))
       '()
       (let lp ((ls '()))
         (let ((c (peek-char in)))
           (cond ((or (eof-object? c) (not(char-punctuation? c))) ls)
-                (else (lp (cons (char-mirror (read-char in)) ls))))))))
+                (else (lp (cons (read-char in) ls))))))))
 
 (define (read-prefix-wrapper in)
   (let lp ((wrap (lambda (x) x)))
@@ -242,19 +243,19 @@
                (if (string? x)
                    (tok (append (reverse (string->list x)) str) res punc depth)
                    (tok '() (cons x (collect str res)) punc depth)))))))
-        ((eqv? c brace-char)
+        ;; braces without the surrounding punctuation are just text
+        ((and (eqv? c brace-char) (list-prefix? punc str))
          (tok (cons c str) res punc (+ depth 1)))
         ((eqv? c close-brace-char)
-         (cond
-          ((zero? depth)
-           (let lp ((p punc) (ls '()))
-             (cond ((null? p)
-                    (reverse (collect str res)))
-                   ((not (eqv? (car p) (peek-char in)))
-                    (tok (append ls (cons c str)) res punc (- depth 1)))
-                   (else
-                    (lp (cdr p) (cons (read-char in) ls))))))
-          (else (tok (cons c str) res punc (- depth 1)))))
+         (let lp ((p punc) (ls (cons c str)))
+           (cond ((null? p)
+                  (if (zero? depth)
+                      (reverse (collect str res))
+                      (tok ls res punc (- depth 1))))
+                 ((not (eqv? (char-mirror (car p)) (peek-char in)))
+                  (tok ls res punc depth))
+                 (else
+                  (lp (cdr p) (cons (read-char in) ls))))))
         ((eqv? c #\newline)
          (let* ((res (collect str res))
                 (res (if (and (null? res) (null? str))
