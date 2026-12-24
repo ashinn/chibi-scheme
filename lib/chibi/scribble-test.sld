@@ -58,6 +58,10 @@
 
       (test-scribble '((foo "bar}\\|{baz")) "\\foo|--{bar}\\|{baz}--|")
       (test-scribble '((foo "bar}\\|{baz")) "\\foo|<<{bar}\\|{baz}>>|")
+      (test-scribble '((foo "{")) "\\foo|--{{}--|")
+      (test-scribble '((foo "}")) "\\foo|--{}}--|")
+      (test-scribble '((foo "a |{b} c}| d")) "\\foo|{a |{b} c}| d}|")
+      (test-scribble '((foo "X " (b "Y") " Z")) "\\foo|<{X |<\\b{Y} Z}>|")
 
       (test-scribble '((foo "bar " (baz 2 3) " {4 5}")) "\\foo{bar \\baz[2 3] {4 5}}")
 
