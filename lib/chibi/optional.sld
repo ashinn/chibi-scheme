@@ -35,6 +35,9 @@
            (let* ((tmp2 (if (pair? tmp) (cdr tmp) '()))
                   (var (if (pair? tmp) (car tmp) default)))
              (let-optionals* tmp2 rest . body)))
+          ((let-optionals* tmp (var . rest) . body)
+           (let ((var (car tmp)))
+             (let-optionals* (cdr tmp) rest . body)))
           ((let-optionals* tmp tail . body)
            (let ((tail (list-copy tmp))) . body))))
       (define-syntax symbol->keyword*
