@@ -1022,6 +1022,8 @@
 (test 288 (lcm 32 -36))
 (test 288.0 (lcm 32.0 -36))
 (test 1 (lcm))
+(test 0 (lcm 0 0))
+(test 0 (lcm 0 5))
 
 (test 3 (numerator (/ 6 4)))
 (test 2 (denominator (/ 6 4)))

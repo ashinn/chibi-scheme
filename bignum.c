@@ -1730,8 +1730,11 @@ sexp sexp_quotient (sexp ctx, sexp a, sexp b) {
 #if SEXP_USE_RATIOS
   case SEXP_NUM_FLO_RAT:
 #endif
-    if (sexp_flonum_value(a) != trunc(sexp_flonum_value(a))) {
+    if (isinf(sexp_flonum_value(a)) ||
+        sexp_flonum_value(a) != trunc(sexp_flonum_value(a))) {
       r = sexp_type_exception(ctx, NULL, SEXP_FIXNUM, a);
+    } else if (bt == SEXP_NUM_FLO && isinf(sexp_flonum_value(b))) {
+      r = sexp_type_exception(ctx, NULL, SEXP_FIXNUM, b);
     } else {
       tmp = sexp_bignum_normalize(sexp_double_to_bignum(ctx, sexp_flonum_value(a)));
       tmp = sexp_quotient(ctx, tmp, b);
@@ -1754,7 +1757,8 @@ sexp sexp_quotient (sexp ctx, sexp a, sexp b) {
 #if SEXP_USE_RATIOS
   case SEXP_NUM_RAT_FLO:
 #endif
-    if (sexp_flonum_value(b) != trunc(sexp_flonum_value(b))) {
+    if (isinf(sexp_flonum_value(b)) ||
+        sexp_flonum_value(b) != trunc(sexp_flonum_value(b))) {
       r = sexp_type_exception(ctx, NULL, SEXP_FIXNUM, b);
     } else {
       tmp = sexp_bignum_normalize(sexp_double_to_bignum(ctx, sexp_flonum_value(b)));
@@ -1771,6 +1775,10 @@ sexp sexp_quotient (sexp ctx, sexp a, sexp b) {
     r = sexp_type_exception(ctx, NULL, SEXP_FIXNUM, b);
     break;
   case SEXP_NUM_FIX_FIX:
+    if (b == SEXP_ZERO) {
+      r = sexp_xtype_exception(ctx, NULL, "divide by zero", a);
+      break;
+    }
     r = sexp_fx_div(a, b);
     if ((sexp_sint_t)a < 0 && (sexp_sint_t)b < 0 && (sexp_sint_t)r < 0) {
       r = sexp_quotient(ctx, tmp=sexp_fixnum_to_bignum(ctx, a), b);
@@ -1858,7 +1866,10 @@ sexp sexp_remainder (sexp ctx, sexp a, sexp b) {
     r = sexp_type_exception(ctx, NULL, SEXP_FIXNUM, b);
     break;
   case SEXP_NUM_FIX_FIX:
-    r = sexp_fx_rem(a, b);
+    if (b == SEXP_ZERO)         /* see sexp_quotient */
+      r = sexp_xtype_exception(ctx, NULL, "divide by zero", a);
+    else
+      r = sexp_fx_rem(a, b);
     break;
   case SEXP_NUM_FIX_BIG:
     /* see sexp_quotient */

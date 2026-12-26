@@ -343,6 +343,17 @@
       (test 1.0 (max 1/2 1.0))
       (test 18446744073709551617 (numerator (/ 18446744073709551617 2)))
       (test "18446744073709551617/2" (number->string (/ 18446744073709551617 2)))
+
+      (test-error (quotient 1.0 0))
+      (test-error (quotient 1 0.0))
+      (test-error (quotient 1.0 -0.0))
+      (test-error (remainder 1.0 0))
+      (test-error (remainder 1 0.0))
+      (test-error (modulo 1.0 0))
+      (test-error (quotient +inf.0 2))
+      (test-error (quotient 2 +inf.0))
+      (test-error (quotient 2.0 -inf.0))
+
       (let ((a 1000000000000000000000000000000000000000)
             (b 31622776601683794000))
         (test 31622776601683792639 (quotient a b))
