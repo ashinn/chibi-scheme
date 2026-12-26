@@ -777,6 +777,9 @@
 (test #t (integer? 3+0i))
 (test #t (integer? 3.0))
 (test #t (integer? 8/4))
+(test #f (integer? +inf.0))
+(test #f (integer? -inf.0))
+(test #f (integer? +nan.0))
 
 (test #f (exact? 3.0))
 (test #t (exact? #e3.0))
